@@ -1,6 +1,17 @@
 # P33 — University Technology Festival
 CSC336 Web Technologies | Task 1 of 5
 
+## Test Account Credentials
+
+Live Website: https://p33-tech-fest.vercel.app
+
+| Role | Email | Password |
+|---|---|---|
+| Administrator | admin@p33festival.example | ahmed1234567 |
+| Organizer 1 | organizer1@p33festival.example | zaman1234567 |
+| Organizer 2 | organizer2@p33festival.example | khan12345678 |
+
+
 A full-stack MERN implementation of the three-page P33 revised task. React + Vite UI, Express/Node API, MongoDB/Mongoose persistence. The production server serves the frontend and API together, so a single HTTPS web service is enough.
 
 ## 1. Start here (Windows / VS Code)
