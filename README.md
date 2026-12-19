@@ -1,5 +1,13 @@
 # P33 — University Technology Festival | Task 2
 
+ADMIN_EMAIL=admin@p33festival.example
+ADMIN_PASSWORD=ahmed1234567
+ORGANIZER1_EMAIL=organizer1@p33festival.example
+ORGANIZER1_PASSWORD=zaman1234567
+ORGANIZER2_EMAIL=organizer2@p33festival.example
+ORGANIZER2_PASSWORD=khan12345678
+PARTICIPANT_EMAIL=participant@p33festival.example
+PARTICIPANT_PASSWORD=haris1234567
 MERN (MongoDB Atlas, Express, React, Node.js). This is a separate continuation of Task 1, retaining its festival rules and 11 original views; Task 2 adds competition teams, individual workshop entry, queues, withdrawals, notifications and organizer entry inspection. A safe seeded festival has 8 published events, including open workshop W101 and open competitions C201/C202.
 
 ## Run on Windows (VS Code Command Prompt)
@@ -16,11 +24,11 @@ Use the same Atlas cluster **with a new database name**: `p33festival_task2`. In
 
 Fill these values in the local .env and the Vercel environment settings. The emails below are suggested dedicated testing identities; choose distinct secure passwords of 12–72 UTF-8 bytes. **Do not store actual passwords or the Atlas URI in GitHub.** The Task 2 PDF requires dedicated credentials to be submitted privately. If the instructor explicitly overrides that for test credentials only, use the requested private submission procedure and never disclose real Atlas credentials.
 
-| Account | Environment keys | Suggested email |
-|---|---|---|
-| Admin | ADMIN_EMAIL, ADMIN_PASSWORD | admin@p33festival.example |
-| Organizer 1 | ORGANIZER1_EMAIL, ORGANIZER1_PASSWORD | organizer1@p33festival.example |
-| Organizer 2 | ORGANIZER2_EMAIL, ORGANIZER2_PASSWORD | organizer2@p33festival.example |
+| Account               | Environment keys                        | Suggested email                 |
+| --------------------- | --------------------------------------- | ------------------------------- |
+| Admin                 | ADMIN_EMAIL, ADMIN_PASSWORD             | admin@p33festival.example       |
+| Organizer 1           | ORGANIZER1_EMAIL, ORGANIZER1_PASSWORD   | organizer1@p33festival.example  |
+| Organizer 2           | ORGANIZER2_EMAIL, ORGANIZER2_PASSWORD   | organizer2@p33festival.example  |
 | Dedicated participant | PARTICIPANT_EMAIL, PARTICIPANT_PASSWORD | participant@p33festival.example |
 
 `MONGO_URI` is the Atlas connection URI; local `PORT=5000`. Set both participant variables; the participant seed uses division B. The new database initializes once; restarting never resets events, clock, memberships, queues or passwords. A password in .env does not reset an existing account. Leave optional SEED_DEMO/FESTIVAL_CLOCK/FESTIVAL_FIRST_DATE commented for submission. The initial clock is stored at first startup; Task 1 calendar policy is retained. W101, C201 and C202 start open. Do not advance the submitted clock merely to test closure.
