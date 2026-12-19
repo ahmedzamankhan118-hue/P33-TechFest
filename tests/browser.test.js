@@ -25,12 +25,16 @@ test('fresh desktop and mobile browser, public and role screens, refresh and sig
    await page.waitForFunction(()=>document.body.innerText.includes('Page 2 of'));
    await page.getByRole('button',{name:'Clear Filters'}).click();
    await page.waitForFunction(()=>document.body.innerText.includes('Page 1 of'));
+   const all=await page.request.get(base+'/api/events?state=Open');assert.ok(all.ok());
+   const open=await all.json();const formats=new Set(open.items.map(e=>e.format));
+   assert.ok(formats.has('Workshop')&&formats.has('Competition'),'At least one workshop and competition must be open');
    await heading('/events/W101','Event Details');
    await heading('/register','Register');
    for(const [prefix,path,title,nextPath,nextTitle] of [
      ['ADMIN','/admin','Admin Dashboard','/users','Users'],
      ['ORGANIZER1','/organizer','Organizer Dashboard','/manage-events','Manage Events'],
-     ['ORGANIZER2','/organizer','Organizer Dashboard','/manage-events','Manage Events']
+     ['ORGANIZER2','/organizer','Organizer Dashboard','/manage-events','Manage Events'],
+     ['PARTICIPANT','/participant','Participant Dashboard','/entries','My Entries']
    ]){
      assert.ok(process.env[prefix+'_EMAIL']&&process.env[prefix+'_PASSWORD'],'Set '+prefix+' test credentials.');
      await heading('/sign-in','Sign In');
@@ -40,6 +44,9 @@ test('fresh desktop and mobile browser, public and role screens, refresh and sig
      await page.getByRole('heading',{name:title,exact:true}).waitFor();
      await heading(nextPath,nextTitle);
      await page.reload();await page.getByRole('heading',{name:nextTitle,exact:true}).waitFor();
+     if(prefix==='PARTICIPANT'){await heading('/teams','My Teams');await heading('/notices','Notices');}
+     if(prefix==='ORGANIZER1')await heading('/organizer/entries/W101','Event Entries — W101');
+     if(prefix==='ORGANIZER2')await heading('/organizer/entries/W102','Event Entries — W102');
      if(viewport.width<1000)await page.getByRole('button',{name:'Toggle menu'}).click();
      await page.getByRole('button',{name:'Sign Out'}).click();
      await page.getByRole('heading',{name:'Home',exact:true}).waitFor();

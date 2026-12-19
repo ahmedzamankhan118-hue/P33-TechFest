@@ -15,7 +15,8 @@ const eventSchema=new mongoose.Schema({
 },{_id:false});
 const festivalSchema=new mongoose.Schema({
   _id:String,title:String,firstDate:String,clock:String,datesLocked:Boolean,
-  version:{type:Number,default:0},events:[eventSchema]
+  version:{type:Number,default:0},events:[eventSchema],
+  registration:{type:mongoose.Schema.Types.Mixed}
 },{versionKey:false});
 export const User=mongoose.model('User',userSchema);
 export const Session=mongoose.model('Session',sessionSchema);
@@ -28,8 +29,9 @@ export async function getFestival(){
 export async function mutateFestival(transform){
   for(let attempt=0;attempt<12;attempt++){
     const old=await getFestival(),next=transform(old);
+    if(next===old)return old;
     const result=await Festival.updateOne({_id:'P33',version:old.version},{
-      $set:{title:next.title,firstDate:next.firstDate,clock:next.clock,datesLocked:next.datesLocked,events:next.events},
+      $set:{title:next.title,firstDate:next.firstDate,clock:next.clock,datesLocked:next.datesLocked,events:next.events,...(next.registration!==undefined?{registration:next.registration}:{})},
       $inc:{version:1}
     });
     if(result.modifiedCount===1)return {...next,version:old.version+1};

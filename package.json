@@ -10,10 +10,10 @@
     "dev": "concurrently -k \"node --watch server/index.js\" \"vite\"",
     "build": "vite build",
     "start": "node server/index.js",
-    "test": "node --test tests/rules.test.js tests/api-smoke.test.js",
+    "test": "node --test tests/rules.test.js tests/api-smoke.test.js tests/registration.test.js tests/registration-api.test.js",
     "test:integration": "node --test tests/integration.test.js",
     "test:browser": "node --env-file-if-exists=.env --test tests/browser.test.js",
-    "test:ui": "node --test tests/ui-smoke.test.js"
+    "test:ui": "node --test tests/ui-smoke.test.js tests/registration-ui.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

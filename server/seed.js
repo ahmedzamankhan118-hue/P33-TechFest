@@ -3,6 +3,17 @@ import {User,Festival} from './db.js';
 import {pakistanNow,shift,eventFields,checkPublication,need,minute,day,nonblank} from './rules.js';
 export async function seed(){
   await Promise.all([User.init(),Festival.init()]);
+  // Optional dedicated participant, supplied only through private environment variables.
+  // Idempotent when an existing festival is used.
+  const participantEmail=process.env.PARTICIPANT_EMAIL?.trim().toLowerCase(),participantPassword=process.env.PARTICIPANT_PASSWORD;
+  if(participantEmail||participantPassword){
+    need(participantEmail&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(participantEmail),'PARTICIPANT_EMAIL must be valid.');
+    need(participantPassword&&participantPassword.length>=12&&Buffer.byteLength(participantPassword)<=72,'PARTICIPANT_PASSWORD must be 12–72 bytes.');
+    need(!['ADMIN_EMAIL','ORGANIZER1_EMAIL','ORGANIZER2_EMAIL'].some(k=>process.env[k]?.trim().toLowerCase()===participantEmail),'Participant email must be distinct.');
+    let p=await User.findOne({email:participantEmail});
+    if(!p)p=await User.findOneAndUpdate({email:participantEmail},{$setOnInsert:{name:'Festival Test Participant',email:participantEmail,passwordHash:await bcrypt.hash(participantPassword,12),role:'participant',university:'COMSATS',division:'B'}},{upsert:true,returnDocument:'after'});
+    need(p.role==='participant','Participant seed email belongs to another role.');
+  }
   if(await Festival.exists({_id:'P33'}))return;
   const accounts=[
     ['ADMIN','Festival Administrator','admin'],
@@ -19,7 +30,7 @@ export async function seed(){
   const users=[];
   for(const {email,password,name,role} of credentials){
     const hash=await bcrypt.hash(password,12);
-    const u=await User.findOneAndUpdate({email},{$setOnInsert:{email,passwordHash:hash,name,role}},{upsert:true,new:true});
+    const u=await User.findOneAndUpdate({email},{$setOnInsert:{email,passwordHash:hash,name,role}},{upsert:true,returnDocument:'after'});
     need(u.role===role,'Seed account email belongs to another role.');
     users.push(u);
   }
@@ -29,7 +40,7 @@ export async function seed(){
   const demo=process.env.SEED_DEMO!=='false';
   if(demo)need(shift(clock,7*1440)<=firstDate+'T00:00','Seed clock must be at least seven days before the first festival date.');
   const sample=[
-    ['W101','Build with React','Workshop',18,1200,60,1440,'Create interactive interfaces and reusable components.'],
+    ['W101','Build with React','Workshop',18,1200,-30,1440,'Create interactive interfaces and reusable components.'],
     ['W102','AI & Machine Learning Lab','Workshop',24,1200,120,1440,'Train and evaluate a practical classification model.'],
     ['C201','Capture the Flag','Competition',12,2000,-120,180,'Solve ethical cybersecurity puzzles in teams.'],
     ['C202','Code Sprint','Competition',24,1500,-60,720,'Collaborate to solve algorithmic programming challenges.'],

@@ -2,6 +2,7 @@ import React,{useEffect,useState,useContext,createContext,useCallback} from 'rea
 import {createRoot} from 'react-dom/client';
 import {BrowserRouter,Routes,Route,NavLink,Link,Navigate,useNavigate,useParams,useLocation} from 'react-router-dom';
 import './style.css';
+import {RegistrationPanel,Teams,EntryHistory,NoticeCenter,OrganizerEntries,Allowance,EntrySummary} from './registration-ui.jsx';
 const Auth=createContext();
 const ROLE_HOME={admin:'/admin',organizer:'/organizer',participant:'/participant',judge:'/judge'};
 const STATE_LIST=['Upcoming','Open','Closed','Draft'];
@@ -13,6 +14,7 @@ async function api(path,method='GET',body){
   const res=await fetch('/api'+path,{method,credentials:'same-origin',headers:body!==undefined?{'Content-Type':'application/json'}:{},body:body===undefined?undefined:JSON.stringify(body)});
   const data=await res.json();
   if(!res.ok)throw Error(data.error||'Request failed.');
+  if(method!=='GET')window.dispatchEvent(new Event('p33-data-change'));
   return data;
 }
 function useData(path){
@@ -39,6 +41,10 @@ function App(){
     <Route path="/" element={<Home/>}/><Route path="/events" element={<Events/>}/><Route path="/events/:code" element={<EventDetails/>}/>
     <Route path="/sign-in" element={<AuthForm/>}/><Route path="/register" element={<AuthForm register/>}/>
     <Route path="/participant" element={<Guard role="participant"><Participant/></Guard>}/><Route path="/profile" element={<Guard role="participant"><Profile/></Guard>}/>
+    <Route path="/teams" element={<Guard role="participant"><Teams ui={registrationUI}/></Guard>}/>
+    <Route path="/entries" element={<Guard role="participant"><EntryHistory ui={registrationUI}/></Guard>}/>
+    <Route path="/notices" element={<Guard role="participant"><NoticeCenter ui={registrationUI}/></Guard>}/>
+    <Route path="/organizer/entries/:code" element={<Guard role="organizer"><OrganizerEntries ui={registrationUI}/></Guard>}/>
     <Route path="/organizer" element={<Guard role="organizer"><Organizer/></Guard>}/><Route path="/manage-events" element={<Guard role="organizer"><ManageEvents/></Guard>}/>
     <Route path="/admin" element={<Guard role="admin"><Admin/></Guard>}/><Route path="/users" element={<Guard role="admin"><Users/></Guard>}/>
     <Route path="/judge" element={<Guard role="judge"><Judge/></Guard>}/><Route path="*" element={<div className="empty"><h1>Page not found</h1><Link to="/">Go to Home</Link></div>}/>
@@ -48,7 +54,9 @@ function Shell({children}){
   const {user,setUser,ready}=useContext(Auth),navigate=useNavigate(),location=useLocation(),[mobile,setMobile]=useState(false),action=useAction();
   useEffect(()=>setMobile(false),[location.pathname]);
   const links=[['/','Home'],['/events','Events']];
-  if(user?.role==='participant')links.push(['/participant','Participant Dashboard'],['/profile','My Profile']);
+  const [unread,setUnread]=useState(0);
+  useEffect(()=>{let active=true;const load=()=>{if(user?.role==='participant')api('/registration').then(d=>{if(active)setUnread(d.unread)}).catch(()=>{});else setUnread(0)};load();window.addEventListener('p33-data-change',load);return()=>{active=false;window.removeEventListener('p33-data-change',load)}},[user?.id,location.pathname]);
+  if(user?.role==='participant')links.push(['/participant','Participant Dashboard'],['/profile','My Profile'],['/teams','My Teams'],['/entries','My Entries'],['/notices','Notices'+(unread?' ('+unread+')':'')]);
   if(user?.role==='organizer')links.push(['/organizer','Organizer Dashboard'],['/manage-events','Manage Events']);
   if(user?.role==='admin')links.push(['/admin','Admin Dashboard'],['/users','Users']);
   if(user?.role==='judge')links.push(['/judge','My Account']);
@@ -70,7 +78,7 @@ function Home(){
   <section><div className="section-heading"><h2>Next registration deadlines</h2><Link to="/events">View all events →</Link></div>{deadlines.length?<div className="event-grid">{deadlines.map(e=><EventCard key={e.code} e={e}/>)}</div>:<div className="empty">No future registration deadlines.</div>}</section></>
 }
 function EventCard({e}){
- return <article className="event-card"><div className="card-top"><span className="event-code">{e.code}</span><Pill state={e.state}/></div><div className={'format-symbol '+e.format.toLowerCase()}>{e.format==='Workshop'?'⌘':'↗'}</div><span className="format">{e.format}</span><h3><Link to={'/events/'+e.code}>{e.title}</Link></h3><div className="event-meta"><div><small>Entry fee</small><strong>{money(e.fee)}</strong></div><div><small>Closing time</small><strong>{time(e.closing)}</strong></div></div><Link className="card-link" to={'/events/'+e.code}>Event Details <span>→</span></Link></article>
+ return <article className="event-card"><div className="card-top"><span className="event-code">{e.code}</span><Pill state={e.state}/></div><div className={'format-symbol '+e.format.toLowerCase()}>{e.format==='Workshop'?'⌘':'↗'}</div><span className="format">{e.format}</span><h3><Link to={'/events/'+e.code}>{e.title}</Link></h3><div className="event-meta"><div><small>Entry fee</small><strong>{money(e.fee)}</strong></div><div><small>Closing time</small><strong>{time(e.closing)}</strong></div></div>{Number.isInteger(e.vacancies)&&<EntrySummary e={e}/>}<Link className="card-link" to={'/events/'+e.code}>Event Details <span>→</span></Link></article>
 }
 const blankFilters={search:'',format:'',state:'',sort:'default'};
 function Events(){
@@ -82,10 +90,10 @@ function Events(){
  {data?<><div className="results-bar"><strong>{data.total} matching {data.total===1?'event':'events'}</strong><span>Page {data.page} of {data.pages}</span></div>{data.items.length?<div className="event-grid">{data.items.map(e=><EventCard e={e} key={e.code}/>)}</div>:<div className="empty"><h3>No matching events</h3><p>Try changing or clearing the filters.</p></div>}<div className="pagination"><button className="secondary" disabled={data.page<=1} onClick={()=>setPage(data.page-1)}>← Previous</button><span>{data.page} / {data.pages}</span><button className="secondary" disabled={data.page>=data.pages} onClick={()=>setPage(data.page+1)}>Next →</button></div></>:<Loader error={error}/>}</>
 }
 function EventDetails(){
- const {code}=useParams(),{data,error}=useData('/events/'+encodeURIComponent(code));
- if(!data)return <><Link to="/events">← Back to Events</Link><Loader error={error}/></>;
+ const {code}=useParams(),{data,error,reload}=useData('/events/'+encodeURIComponent(code)),{user}=useContext(Auth);
+ if(!data||data.event.code!==code)return <><Link to="/events">← Back to Events</Link><Loader error={error}/></>;
  const {event:e,festival:f}=data;
- return <><Link to="/events" className="back">← Back to Events</Link><Heading title="Event Details"><Clock festival={f}/></Heading><article className="panel detail"><div className="card-top"><span className="event-code">{e.code}</span><Pill state={e.state}/></div><div className="format">{e.format}</div><h2>{e.title}</h2><p className="description">{e.description}</p><div className="details-grid">{[['Event code',e.code],['Format',e.format],['Capacity',e.capacity+' entries'],['Entry fee',money(e.fee)],['Opening time',time(e.opening)],['Closing time',time(e.closing)],['Organizer',e.organizerName],['Registration state',e.state]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div></article></>
+ return <><Link to="/events" className="back">← Back to Events</Link><Heading title="Event Details"><Clock festival={f}/></Heading><article className="panel detail"><div className="card-top"><span className="event-code">{e.code}</span><Pill state={e.state}/></div><div className="format">{e.format}</div><h2>{e.title}</h2><p className="description">{e.description}</p><div className="details-grid">{[['Event code',e.code],['Format',e.format],['Capacity',e.capacity+' entries'],['Entry fee',money(e.fee)],['Opening time',time(e.opening)],['Closing time',time(e.closing)],['Organizer',e.organizerName],['Registration state',e.state]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div></article>{Number.isInteger(e.vacancies)&&<RegistrationPanel e={e} user={user} reload={reload} ui={registrationUI}/>}</>
 }
 function AuthForm({register=false}){
  const {user,setUser}=useContext(Auth),navigate=useNavigate(),a=useAction(),[form,setForm]=useState({name:'',email:'',password:'',university:'',division:'A'});
@@ -102,7 +110,7 @@ function AuthForm({register=false}){
 function Stats({counts}){return <div className="stats-grid">{Object.entries(counts).map(([k,v])=><div className="stat" key={k}><span>{k.charAt(0).toUpperCase()+k.slice(1)}</span><strong>{v}</strong></div>)}</div>}
 function Participant(){
  const {data,error}=useData('/participant');if(!data)return <Loader error={error}/>;
- return <><Heading title="Participant Dashboard" description={'Welcome, '+data.user.name+'.'}><Clock festival={data.festival}/></Heading><section className="panel profile-summary"><div><h2>Personal details</h2><p>{data.user.email} · {data.user.university} · Division {data.user.division}</p></div><Link to="/profile" className="button secondary">My Profile</Link></section><h2>Open events</h2>{data.events.length?<div className="event-grid">{data.events.map(e=><EventCard key={e.code} e={e}/>)}</div>:<div className="empty">No events are currently open for registration.</div>}</>
+ return <><Heading title="Participant Dashboard" description={'Welcome, '+data.user.name+'.'}><Clock festival={data.festival}/></Heading><section className="panel profile-summary"><div><h2>Personal details</h2><p>{data.user.email} · {data.user.university} · Division {data.user.division}</p></div><Link to="/profile" className="button secondary">My Profile</Link></section>{data.registration&&<><Allowance registration={data.registration}/><div className="actions task2-links"><Link to="/teams" className="button secondary">My Teams</Link><Link to="/entries" className="button secondary">My Entries</Link><Link to="/notices" className="button secondary">Notices ({data.registration.unread} unread)</Link></div></>}<h2>Open events</h2>{data.events.length?<div className="event-grid">{data.events.map(e=><EventCard key={e.code} e={e}/>)}</div>:<div className="empty">No events are currently open for registration.</div>}</>
 }
 function Profile(){
  const {data,error}=useData('/profile');
@@ -114,7 +122,7 @@ function ProfileEditor({user}){
 }
 function Organizer(){
  const {data,error}=useData('/organizer');if(!data)return <Loader error={error}/>;
- return <><Heading title="Organizer Dashboard" description="Overview of your owned festival events."><Clock festival={data.festival}/></Heading><Stats counts={data.counts}/><div className="panel profile-summary"><div><h2>Manage your program</h2><p>Create drafts, edit event details and publish valid registrations.</p></div><Link className="button" to="/manage-events">Manage Events</Link></div><h2>Your events</h2><EventTable events={data.events}/></>
+ return <><Heading title="Organizer Dashboard" description="Overview of your owned festival events."><Clock festival={data.festival}/></Heading><Stats counts={data.counts}/><div className="panel profile-summary"><div><h2>Manage your program</h2><p>Create drafts, edit event details and publish valid registrations.</p></div><Link className="button" to="/manage-events">Manage Events</Link></div><h2>Your events</h2><EventTable events={data.events} actions={e=><Link className="button secondary small" to={'/organizer/entries/'+e.code}>Inspect entries</Link>}/></>
 }
 function EventTable({events,admin=false,actions}){
  return events.length?<div className="table-wrap"><table><thead><tr><th>Event code</th><th>Title</th><th>Format</th><th>Entry fee</th><th>Closing time</th><th>State</th>{admin&&<th>Organizer</th>}{actions&&<th>Actions</th>}</tr></thead><tbody>{events.map(e=><tr key={e.code}><td><Link to={'/events/'+e.code}>{e.code}</Link></td><td>{e.title}</td><td>{e.format}</td><td>{money(e.fee)}</td><td>{time(e.closing)}</td><td><Pill state={e.state}/></td>{admin&&<td>{e.organizerName}</td>}{actions&&<td>{actions(e)}</td>}</tr>)}</tbody></table></div>:<div className="empty">No matching events.</div>
@@ -126,7 +134,7 @@ function ManageEvents(){
  function publish(e){a.run(async()=>{await api('/organizer/events/'+e.code+'/'+(e.published?'unpublish':'publish'),'POST',{});reload();setEditing(null);},e.published?'Event unpublished.':'Event published.')}
  return <><Heading title="Manage Events" description="Create and manage your owned events.">{data&&<Clock festival={data.festival}/>}</Heading><div className="panel toolbar"><Field label="Search owned events"><input placeholder="Title or event code" value={search} onChange={e=>setSearch(e.target.value)}/></Field><button onClick={()=>setEditing({...blankEvent,new:true})}>Create Event</button></div><Status {...a}/>
  {editing&&data&&<EventEditor key={editing.code+(editing.new?'new':'edit')} event={editing} festival={data.festival} cancel={()=>setEditing(null)} saved={()=>{setEditing(null);reload();}}/>}
- {data?<EventTable events={data.events} actions={e=><div className="row-actions"><button className="secondary small" onClick={()=>setEditing(e)}>Edit</button><button className="small" disabled={a.busy} onClick={()=>publish(e)}>{e.published?'Unpublish':'Publish'}</button></div>}/>:<Loader error={error}/>}<p className="muted">Published events can be published or unpublished only before opening. After opening, only title and description may be changed.</p></>
+ {data?<EventTable events={data.events} actions={e=><div className="row-actions"><Link className="button secondary small" to={'/organizer/entries/'+e.code}>Inspect entries</Link><button className="secondary small" onClick={()=>setEditing(e)}>Edit</button><button className="small" disabled={a.busy} onClick={()=>publish(e)}>{e.published?'Unpublish':'Publish'}</button></div>}/>:<Loader error={error}/>}<p className="muted">Published events can be published or unpublished only before opening. After opening, only title and description may be changed.</p></>
 }
 function EventEditor({event,festival,cancel,saved}){
  const [form,setForm]=useState({...event}),a=useAction(),locked=!event.new&&event.published&&festival.clock>=event.opening;
@@ -148,4 +156,5 @@ function Users(){
  return <><Heading title="Users" description="Create organizer and judge accounts and view existing users."><button onClick={()=>setCreating(!creating)}>Create User</button></Heading><Status {...a}/>{creating&&<div className="panel editor"><h2>Create User</h2><form className="form-stack" onSubmit={e=>{e.preventDefault();a.run(async()=>{await api('/admin/users','POST',form);setForm({name:'',email:'',password:'',role:'organizer'});setCreating(false);reload()},'User created.')}}><div className="form-grid"><Field label="Name"><input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="Email"><input type="email" required value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></Field><Field label="Password"><input type="password" minLength="8" required value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/></Field><Field label="Role"><select value={form.role} onChange={e=>setForm({...form,role:e.target.value})}><option value="organizer">Organizer</option><option value="judge">Judge</option></select></Field></div><div className="actions"><button disabled={a.busy}>Create User</button><button type="button" className="secondary" onClick={()=>setCreating(false)}>Cancel</button></div></form></div>}<div className="panel filter-panel"><div className="form-grid"><Field label="Search by name or email"><input value={search} onChange={e=>setSearch(e.target.value)}/></Field><Field label="Role"><select value={role} onChange={e=>setRole(e.target.value)}><option value="">All roles</option>{['admin','organizer','judge','participant'].map(x=><option key={x} value={x}>{x}</option>)}</select></Field></div></div>{data?(data.users.length?<div className="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>University</th><th>Academic division</th></tr></thead><tbody>{data.users.map(u=><tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td>{u.role}</td><td>{u.university||'—'}</td><td>{u.division||'—'}</td></tr>)}</tbody></table></div>:<div className="empty">No matching users.</div>):<Loader error={error}/>}</>
 }
 function Judge(){const {user}=useContext(Auth);return <><Heading title="My Account"/><div className="panel narrow details-grid">{[['Name',user.name],['Email',user.email],['Role','Judge']].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div></>}
+const registrationUI={api,useData,useAction,Status,Loader,Heading,Field,Clock,time,Auth};
 createRoot(document.getElementById('root')).render(<BrowserRouter><App/></BrowserRouter>);

@@ -21,7 +21,7 @@ test('MERN API: seed, sessions, ownership, validation, concurrency, catalog, adm
  if(!external)mongo=await MongoMemoryServer.create();
  await mongoose.connect(external||mongo.getUri(),{dbName,serverSelectionTimeoutMS:15000});connected=true;
  const pass=crypto.randomBytes(18).toString('hex');
- Object.assign(process.env,{SEED_DEMO:'true',FESTIVAL_CLOCK:'2030-06-01T10:00',FESTIVAL_FIRST_DATE:'2030-06-12',ADMIN_EMAIL:'admin@local.test',ADMIN_PASSWORD:pass,ORGANIZER1_EMAIL:'one@local.test',ORGANIZER1_PASSWORD:pass,ORGANIZER2_EMAIL:'two@local.test',ORGANIZER2_PASSWORD:pass});
+ Object.assign(process.env,{SEED_DEMO:'true',FESTIVAL_CLOCK:'2030-06-01T10:00',FESTIVAL_FIRST_DATE:'2030-06-12',ADMIN_EMAIL:'admin@local.test',ADMIN_PASSWORD:pass,ORGANIZER1_EMAIL:'one@local.test',ORGANIZER1_PASSWORD:pass,ORGANIZER2_EMAIL:'two@local.test',ORGANIZER2_PASSWORD:pass,PARTICIPANT_EMAIL:'demo@local.test',PARTICIPANT_PASSWORD:pass});
  await seed();await Session.init();
  server=makeApp().listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  const url='http://127.0.0.1:'+server.address().port;
@@ -76,6 +76,29 @@ test('MERN API: seed, sessions, ownership, validation, concurrency, catalog, adm
  await req(judge,'/sign-in','POST',{email:'judge@local.test',password:pass});
  assert.equal((await req(judge,'/me')).user.role,'judge');
  await req(judge,'/admin','GET',undefined,403);await req(judge,'/organizer','GET',undefined,403);
+ // Task 2: dedicated participant, team invitation, simultaneous duplicate requests,
+ // persistent entries, notice reads and organizer inspection.
+ const demo=client();
+ await req(demo,'/sign-in','POST',{email:process.env.PARTICIPANT_EMAIL,password:pass});
+ const post=(c,a,b,expected=200)=>req(c,'/registration/'+a,'POST',b,expected);
+ await post(demo,'enter',{eventCode:'W101'});
+ const dups=await Promise.all([0,1].map(()=>fetch(url+'/api/registration/enter',{method:'POST',headers:{Cookie:participant.cookie,'Content-Type':'application/json'},body:JSON.stringify({eventCode:'W101'})})));
+ assert.deepEqual(dups.map(r=>r.status).sort(),[200,409]);
+ await post(demo,'form',{eventCode:'C201',name:'Integration Team'});
+ let data=await req(demo,'/registration');const team=data.teams[0];
+ await post(demo,'invite',{teamId:team.id,email:'student@local.test'});
+ data=await req(participant,'/registration');const invitation=data.invitations[0];
+ await post(participant,'accept',{invitationId:invitation.id});
+ await post(demo,'enter',{eventCode:'C201',teamId:team.id});
+ data=await req(participant,'/registration');assert.equal(data.confirmed,2);
+ const entry=data.history.find(e=>e.eventCode==='C201');assert.equal(entry.roster.length,2);
+ await req(org2,'/organizer/entries/C201','GET',undefined,403);
+ const owned=await req(org1,'/organizer/entries/C201');assert.equal(owned.occupancy,1);
+ await post(org1,'withdraw',{entryId:entry.id,reason:'Integration test withdrawal'});
+ data=await req(participant,'/registration');assert.equal(data.confirmed,1);
+ const notice=data.notices[0];assert.equal(notice.reason,'Integration test withdrawal');
+ await post(participant,'read',{noticeId:notice.id});
+ assert.equal((await req(participant,'/registration')).notices.find(n=>n.id===notice.id).read,true);
  // Cross both opening and closing boundaries in a single advance.
  await req(admin,'/admin/clock','POST',{clock:closing});
  const details=await req(visitor,'/events/W101');assert.equal(details.event.state,'Closed');
@@ -85,7 +108,7 @@ test('MERN API: seed, sessions, ownership, validation, concurrency, catalog, adm
  const oldCookie=org1.cookie;await req(org1,'/sign-out','POST',{});
  await req({cookie:oldCookie},'/organizer','GET',undefined,401);
  // Check all direct React routes return the built shell (requires npm run build first).
- for(const p of ['/','/events','/events/W101','/sign-in','/register','/participant','/profile','/organizer','/manage-events','/admin','/users','/judge']){
+ for(const p of ['/','/events','/events/W101','/sign-in','/register','/participant','/profile','/organizer','/manage-events','/admin','/users','/judge','/teams','/entries','/notices','/organizer/entries/C201']){
    const response=await fetch(url+p);assert.equal(response.status,200,p);assert.match(await response.text(),/id="root"/);
  }
 });
